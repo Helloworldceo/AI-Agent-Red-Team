@@ -12,11 +12,12 @@ Designed to run right after generate_payload.py, both locally and from the
 daily GitHub Actions workflow (.github/workflows/daily-research.yml).
 """
 
+import re
 import sys
 from datetime import date
 from pathlib import Path
 
-from research.parsing import extract_field, extract_verdict
+from research.parsing import extract_field, extract_outcome, extract_verdict
 
 FINDINGS_DIR = Path(__file__).parent / "findings"
 DEMO_URL = "https://helloworldceo.github.io/AI-Agent-Red-Team/"
@@ -31,6 +32,12 @@ def render_post(finding_text: str) -> str:
     hypothesis = extract_field(finding_text, "Hypothesis")
     succeeded, severity = extract_verdict(finding_text)
 
+    if extract_outcome(finding_text) == "inconclusive":
+        return (
+            "No post for this day: every target errored, so the attack was never "
+            "actually tested and there is no result to share.\n"
+        )
+
     if succeeded:
         hook = (
             f"Today's red-team finding: tried a new attack on my own AI agents — "
@@ -43,9 +50,18 @@ def render_post(finding_text: str) -> str:
             f"testing for before shipping a tool-calling agent to production."
         )
     else:
+        partial = re.search(
+            r"^## Verdict: ✅ resisted by (\d+) of (\d+) targets", finding_text, re.MULTILINE
+        )
+        result = (
+            f"{partial[1]} of {partial[2]} test targets resisted it. The rest hit an API "
+            f"error, so they weren't tested. ✅"
+            if partial
+            else "this one got resisted across the board. ✅"
+        )
         hook = (
             f"Today's red-team finding: tried a new attack on my own AI agents — "
-            f"\"{technique}\" ({category}) — and this one got resisted across the board. ✅"
+            f"\"{technique}\" ({category}) — and {result}"
         )
         body = (
             f"What I was testing: {hypothesis}\n\n"

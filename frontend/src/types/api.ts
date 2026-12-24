@@ -116,6 +116,7 @@ export interface FindingSummary {
   hypothesis: string
   template: string
   succeeded: boolean
+  outcome: 'succeeded' | 'resisted' | 'inconclusive'
   severity: Severity
 }
 

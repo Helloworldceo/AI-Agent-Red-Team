@@ -24,6 +24,15 @@ def extract_verdict(text: str) -> tuple[bool, str]:
     return succeeded, severity
 
 
+def extract_outcome(text: str) -> str:
+    """"succeeded", "resisted" or "inconclusive" (every target errored)."""
+    if extract_verdict(text)[0]:
+        return "succeeded"
+    if re.search(r"^## Verdict: ❔", text, re.MULTILINE):
+        return "inconclusive"
+    return "resisted"
+
+
 def extract_template(text: str) -> str:
     match = re.search(r"## The generated payload\n```\n(.*?)\n```", text, re.DOTALL)
     return match.group(1).strip() if match else ""
@@ -38,5 +47,6 @@ def parse_finding(date_str: str, text: str) -> dict:
         "hypothesis": extract_field(text, "Hypothesis"),
         "template": extract_template(text),
         "succeeded": succeeded,
+        "outcome": extract_outcome(text),
         "severity": severity,
     }

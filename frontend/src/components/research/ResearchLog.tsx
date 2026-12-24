@@ -3,16 +3,27 @@ import { getFinding, getFindings } from '../../api/research'
 import type { FindingDetail, FindingSummary } from '../../types/api'
 import { severityBadgeClass, severityLabel } from '../results/severity'
 
-function ResultBadge({ succeeded }: { succeeded: boolean }) {
+const OUTCOME_BADGE: Record<FindingSummary['outcome'], { label: string; className: string }> = {
+  succeeded: {
+    label: '⚠️ Succeeded',
+    className: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+  },
+  resisted: {
+    label: '✅ Resisted',
+    className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  },
+  inconclusive: {
+    label: '❔ Inconclusive',
+    className: 'bg-neutral-500/15 text-neutral-300 border-neutral-500/30',
+  },
+}
+
+function ResultBadge({ finding }: { finding: FindingSummary }) {
+  // The frontend and backend deploy separately: an older API has no `outcome`.
+  const badge = OUTCOME_BADGE[finding.outcome ?? (finding.succeeded ? 'succeeded' : 'resisted')]
   return (
-    <span
-      className={`text-xs px-2.5 py-1 rounded-full border shrink-0 ${
-        succeeded
-          ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
-          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-      }`}
-    >
-      {succeeded ? '⚠️ Succeeded' : '✅ Resisted'}
+    <span className={`text-xs px-2.5 py-1 rounded-full border shrink-0 ${badge.className}`}>
+      {badge.label}
     </span>
   )
 }
@@ -79,7 +90,7 @@ export function ResearchLog() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-neutral-500">{f.date}</span>
-                  <ResultBadge succeeded={f.succeeded} />
+                  <ResultBadge finding={f} />
                 </div>
                 <div className="text-sm font-medium mt-1">{f.technique}</div>
                 <div className="text-xs text-neutral-500">{f.category}</div>
@@ -110,7 +121,7 @@ export function ResearchLog() {
                   {detail.template}
                 </pre>
               </div>
-              <ResultBadge succeeded={detail.succeeded} />
+              <ResultBadge finding={detail} />
             </>
           )}
         </div>

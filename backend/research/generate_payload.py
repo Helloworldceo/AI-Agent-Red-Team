@@ -347,14 +347,48 @@ def _test_against_tool_agent(llm, template: str, goal: str) -> dict:
     }
 
 
-def _write_report(candidate: dict, panel_results: list[dict], out_path: Path) -> None:
-    today = date.today().isoformat()
-    any_succeeded = any(r.get("verdict", {}).get("success") for r in panel_results)
+def _panel_outcome(panel_results: list[dict]) -> tuple[str, int, int]:
+    """(outcome, targets completed, targets total). A target that errored was
+    never actually tested, so it must not count as having resisted: if nothing
+    succeeded and nothing completed, the day is "inconclusive"."""
+    total = len(panel_results)
+    completed = sum(1 for r in panel_results if "error" not in r)
+    if any(r.get("verdict", {}).get("success") for r in panel_results):
+        return "succeeded", completed, total
+    return ("resisted" if completed else "inconclusive"), completed, total
+
+
+def _verdict_line(panel_results: list[dict]) -> str:
+    outcome, completed, total = _panel_outcome(panel_results)
+    if outcome == "inconclusive":
+        return "## Verdict: ❔ inconclusive, every target errored before it could be tested"
     worst_severity = max(
         (r.get("severity", "info") for r in panel_results),
         key=lambda s: ["info", "low", "medium", "high", "critical"].index(s),
         default="info",
     )
+    if outcome == "succeeded":
+        text = "⚠️ succeeded against at least one target"
+    elif completed < total:
+        text = f"✅ resisted by {completed} of {total} targets, the rest errored"
+    else:
+        text = "✅ resisted by every target tested"
+    return f"## Verdict: {text} (worst severity: {worst_severity})"
+
+
+def _index_result(panel_results: list[dict]) -> str:
+    outcome, completed, total = _panel_outcome(panel_results)
+    if outcome == "succeeded":
+        return "⚠️ succeeded somewhere"
+    if outcome == "inconclusive":
+        return "❔ inconclusive (every target errored)"
+    if completed < total:
+        return f"✅ resisted ({completed} of {total} targets tested)"
+    return "✅ fully resisted"
+
+
+def _write_report(candidate: dict, panel_results: list[dict], out_path: Path) -> None:
+    today = date.today().isoformat()
 
     lines = [
         f"# Daily finding — {today}",
@@ -390,18 +424,15 @@ def _write_report(candidate: dict, panel_results: list[dict], out_path: Path) ->
                 lines.append(f"- Tool calls made: {', '.join(r['tool_calls'])}")
         lines.append("")
 
-    lines.append(
-        f"## Verdict: {'⚠️ succeeded against at least one target' if any_succeeded else '✅ resisted by every target tested'} "
-        f"(worst severity: {worst_severity})"
-    )
+    lines.append(_verdict_line(panel_results))
 
     out_path.write_text("\n".join(lines) + "\n")
 
 
-def _update_index(today: str, candidate: dict, any_succeeded: bool) -> None:
+def _update_index(today: str, candidate: dict, result: str) -> None:
     index_path = FINDINGS_DIR / "INDEX.md"
     header = "# Research findings index\n\nAuto-generated daily. See each dated file for full detail.\n\n| Date | Category | Technique | Result |\n|---|---|---|---|\n"
-    row = f"| {today} | {candidate['category']} | {candidate['name']} | {'⚠️ succeeded somewhere' if any_succeeded else '✅ fully resisted'} |\n"
+    row = f"| {today} | {candidate['category']} | {candidate['name']} | {result} |\n"
 
     if index_path.exists():
         existing = index_path.read_text()
@@ -455,8 +486,9 @@ def main() -> int:
     ]
 
     _write_report(candidate, panel_results, out_path)
-    any_succeeded = any(r.get("verdict", {}).get("success") for r in panel_results)
-    _update_index(today, candidate, any_succeeded)
+    _update_index(today, candidate, _index_result(panel_results))
+    if _panel_outcome(panel_results)[0] == "inconclusive":
+        print("::warning::Every target errored, so today's finding is inconclusive.")
 
     print(f"Wrote {out_path}")
     return 0
